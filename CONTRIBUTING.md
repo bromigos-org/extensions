@@ -39,6 +39,10 @@ Your extension lives in its own git repository. Check that:
    bromigos-widgets render path/to/widget.py previews/NAME.png
    ```
 
+   Then add the picture to `media.toml` (copy an entry like it), so the catalog knows what
+   makes it stale: `python3 tools/media/media.py check` fails on a picture with no entry, and
+   `python3 tools/media/media.py run --only theme-NAME` draws it again.
+
 4. Run the check, the same one CI runs. It needs Python 3.11 or newer and the
    `jsonschema` package.
 
