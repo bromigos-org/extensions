@@ -1,0 +1,191 @@
+# Every picture the catalog shows (previews/, the README's three, the lockup): what makes it and
+# what makes it stale. tools/media/media.py reads this file (the same tool as bromigOS's: its
+# docs/media.md explains the format). The jobs need bromigOS installed (the `bromigos` CLI and
+# bromigos-widgets); the bundled themes' sources live in the bromigOS repository (`upstream`).
+format = 1
+repo = "extensions"
+licence = "as the theme or widget (index.toml), a picture of bromigOS wearing it"
+public = true
+store = false
+
+[coverage]
+paths = ["previews/**", ".github/assets/**"]
+
+[privacy]
+run = "python3 tools/media/privacy_check.py {files}"
+
+[jobs.theme-previews]
+# The theme switcher's own preview of the desktop wearing each theme (a nested desktop, demo readings).
+run = "for t in ${MEDIA_IDS//,/ }; do if [ -d examples/$t ]; then bromigos theme previews --dir examples/$t --out {out}/$t.jpg; else bromigos theme previews $t --out {out}/$t.jpg; fi; done"
+heavy = true
+needs = ["bromigOS installed (bromigos theme previews: kwin_wayland, Hyprland, waybar)"]
+
+[jobs.widget-previews]
+run = "for w in ${MEDIA_IDS//,/ }; do f=$(ls examples/$w/widget.py examples/$w/deck.py 2>/dev/null | head -1); bromigos-widgets render $f {out}/$w.png; done"
+needs = ["bromigOS installed (bromigos-widgets)"]
+
+[[assets]]
+id = "theme-wick"
+out = ["previews/wick.jpg"]
+shows = "The bromigOS desktop wearing Wick, as the theme switcher previews it"
+shown_in = ["index.toml"]
+how = "render"
+job = "theme-previews"
+make = "wick"
+pick = "wick.jpg"
+sources = ["index.toml"]
+upstream = ["bromigOS:themes/wick/", "bromigOS:desktop/waybar/", "bromigOS:widgets/"]
+
+[[assets]]
+id = "theme-mire"
+out = ["previews/mire.jpg"]
+shows = "The bromigOS desktop wearing Mire, as the theme switcher previews it"
+shown_in = ["index.toml", "README.md"]
+how = "render"
+job = "theme-previews"
+make = "mire"
+pick = "mire.jpg"
+sources = ["index.toml"]
+upstream = ["bromigOS:themes/mire/", "bromigOS:desktop/waybar/", "bromigOS:widgets/"]
+
+[[assets]]
+id = "theme-tidewell"
+out = ["previews/tidewell.jpg"]
+shows = "The bromigOS desktop wearing Tidewell, as the theme switcher previews it"
+shown_in = ["index.toml", "README.md"]
+how = "render"
+job = "theme-previews"
+make = "tidewell"
+pick = "tidewell.jpg"
+sources = ["index.toml"]
+upstream = ["bromigOS:themes/tidewell/", "bromigOS:desktop/waybar/", "bromigOS:widgets/"]
+
+[[assets]]
+id = "theme-rime"
+out = ["previews/rime.jpg"]
+shows = "The bromigOS desktop wearing Rime, as the theme switcher previews it"
+shown_in = ["index.toml"]
+how = "render"
+job = "theme-previews"
+make = "rime"
+pick = "rime.jpg"
+sources = ["index.toml"]
+upstream = ["bromigOS:themes/rime/", "bromigOS:desktop/waybar/", "bromigOS:widgets/"]
+
+[[assets]]
+id = "theme-sunder"
+out = ["previews/sunder.jpg"]
+shows = "The bromigOS desktop wearing Sunder, as the theme switcher previews it"
+shown_in = ["index.toml"]
+how = "render"
+job = "theme-previews"
+make = "sunder"
+pick = "sunder.jpg"
+sources = ["index.toml"]
+upstream = ["bromigOS:themes/sunder/", "bromigOS:desktop/waybar/", "bromigOS:widgets/"]
+
+[[assets]]
+id = "theme-cinder"
+out = ["previews/cinder.jpg"]
+shows = "The bromigOS desktop wearing Cinder, as the theme switcher previews it"
+shown_in = ["index.toml"]
+how = "render"
+job = "theme-previews"
+make = "cinder"
+pick = "cinder.jpg"
+sources = ["index.toml"]
+upstream = ["bromigOS:themes/cinder/", "bromigOS:desktop/waybar/", "bromigOS:widgets/"]
+
+[[assets]]
+id = "theme-lowtown"
+out = ["previews/lowtown.jpg"]
+shows = "The bromigOS desktop wearing Lowtown, as the theme switcher previews it"
+shown_in = ["index.toml"]
+how = "render"
+job = "theme-previews"
+make = "lowtown"
+pick = "lowtown.jpg"
+sources = ["index.toml"]
+upstream = ["bromigOS:themes/lowtown/", "bromigOS:desktop/waybar/", "bromigOS:widgets/"]
+
+[[assets]]
+id = "theme-highwind"
+out = ["previews/highwind.jpg"]
+shows = "The bromigOS desktop wearing Highwind, as the theme switcher previews it"
+shown_in = ["index.toml"]
+how = "render"
+job = "theme-previews"
+make = "highwind"
+pick = "highwind.jpg"
+sources = ["index.toml"]
+upstream = ["bromigOS:themes/highwind/", "bromigOS:desktop/waybar/", "bromigOS:widgets/"]
+
+[[assets]]
+id = "theme-deepvein"
+out = ["previews/deepvein.jpg"]
+shows = "The bromigOS desktop wearing Deepvein, as the theme switcher previews it"
+shown_in = ["index.toml"]
+how = "render"
+job = "theme-previews"
+make = "deepvein"
+pick = "deepvein.jpg"
+sources = ["index.toml"]
+upstream = ["bromigOS:themes/deepvein/", "bromigOS:desktop/waybar/", "bromigOS:widgets/"]
+
+[[assets]]
+id = "theme-teal-glass"
+out = ["previews/teal-glass.jpg"]
+shows = "The bromigOS desktop wearing the Teal Glass example theme"
+shown_in = ["index.toml", "README.md"]
+how = "render"
+job = "theme-previews"
+make = "teal-glass"
+pick = "teal-glass.jpg"
+sources = ["examples/teal-glass/"]
+upstream = ["bromigOS:desktop/waybar/", "bromigOS:widgets/"]
+
+[[assets]]
+id = "widget-hello-deck"
+out = ["previews/hello-deck.png"]
+shows = "The hello deck example, drawn by bromigos-widgets"
+shown_in = ["index.toml"]
+how = "render"
+job = "widget-previews"
+make = "hello-deck"
+pick = "hello-deck.png"
+sources = ["examples/hello-deck/"]
+upstream = ["bromigOS:widgets/draw.py"]
+
+[[assets]]
+id = "widget-load-panel"
+out = ["previews/load-panel.png"]
+shows = "The load panel example, drawn by bromigos-widgets"
+shown_in = ["index.toml"]
+how = "render"
+job = "widget-previews"
+make = "load-panel"
+pick = "load-panel.png"
+sources = ["examples/load-panel/"]
+upstream = ["bromigOS:widgets/draw.py"]
+
+[[assets]]
+id = "widget-moon-phase"
+out = ["previews/moon-phase.png"]
+shows = "The moon phase example, drawn by bromigos-widgets"
+shown_in = ["index.toml"]
+how = "render"
+job = "widget-previews"
+make = "moon-phase"
+pick = "moon-phase.png"
+sources = ["examples/moon-phase/"]
+upstream = ["bromigOS:widgets/draw.py"]
+
+[[assets]]
+id = "lockup"
+out = [".github/assets/bromigos-lockup.svg"]
+shows = "The Bromigos lockup at the top of the README"
+shown_in = ["README.md"]
+how = "copy"
+sources = [".github/assets/bromigos-lockup.svg"]
+licence = "Bromigos brand asset, all rights reserved"
+upstream = ["bromigOS:brand/"]
