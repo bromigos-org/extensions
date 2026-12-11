@@ -21,7 +21,7 @@ heavy = true
 needs = ["bromigOS installed (bromigos theme previews: kwin_wayland, Hyprland, waybar)"]
 
 [jobs.widget-previews]
-run = "for w in ${MEDIA_IDS//,/ }; do f=$(ls examples/$w/widget.py examples/$w/deck.py 2>/dev/null | head -1); bromigos-widgets render $f {out}/$w.png; done"
+run = "for w in ${MEDIA_IDS//,/ }; do f=$(ls examples/$w/widget.py examples/$w/deck.py 2>/dev/null | head -1); BROMIGOS_WIDGETS_DEMO=1 bromigos-widgets render $f {out}/$w.png; done"
 needs = ["bromigOS installed (bromigos-widgets)"]
 
 [[assets]]

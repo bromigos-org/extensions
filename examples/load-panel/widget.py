@@ -13,6 +13,9 @@ import draw as D
 from panels import Panel
 
 LAYOUT = {"width": 380, "height": 132}
+# a picture of the widget (BROMIGOS_WIDGETS_DEMO=1: the gallery's, the catalog's): steady,
+# made-up readings, never the machine drawing it, as bromigOS's own panels do
+DEMO = os.environ.get("BROMIGOS_WIDGETS_DEMO") == "1"
 
 
 class LoadPanelPanel(Panel):
@@ -29,11 +32,11 @@ class LoadPanelPanel(Panel):
         self.load = (0.0, 0.0, 0.0)
 
     def tick(self):
-        self.load = os.getloadavg()
+        self.load = (3.12, 2.87, 2.41) if DEMO else os.getloadavg()
 
     def draw(self, cr, w, h):
         cpus = os.cpu_count() or 1
-        top = D.frame(cr, w, h, self.title, time.strftime("%H:%M"))
+        top = D.frame(cr, w, h, self.title, "21:24" if DEMO else time.strftime("%H:%M"))
         self.region(0, 0, w, 34, "Load Panel: a starter widget (bromigos ext new widget). "
                                  "It shows the load average; edit widget.py in your extension.")
         x = 16
