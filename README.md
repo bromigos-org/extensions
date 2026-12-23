@@ -114,6 +114,34 @@ All nine of bromigOS's own themes ship with it: Wick (the default), the Mire and
 worlds, and the colour themes Rime, Sunder, Cinder, Lowtown, Highwind and Deepvein. They
 are listed with `bundled = true` so search shows them, and there is nothing to install.
 
+## How the previews are kept
+
+Every picture this repository shows, everything under `previews/` and the logo at the top
+of this README, is tracked in two files. Together they say how each picture is drawn and
+whether it is out of date.
+
+- `media.toml` lists every picture and what it is drawn from. Each entry gives the file it
+  writes, what it shows and where, its licence, and how it is made: for a preview, the job
+  that draws it headless (`bromigos theme previews` or `bromigos-widgets render`). It also
+  names its sources, the files here whose change makes it stale (`sources`), and the
+  bromigOS paths it is drawn from (`upstream`).
+- `media.lock.json` records the drawn files. For each picture it keeps the git id of each
+  file as it was last drawn, a digest of its sources at that moment, the commit it was
+  drawn from, and when.
+
+`python3 tools/media/media.py status` compares the two with the files as they are now. It
+lists each picture as fresh, stale (a source changed after it was drawn), unverified (the
+picture changed without being drawn again), missing or unlocked.
+`python3 tools/media/media.py run --only ID` draws one again and updates the lock. It needs
+bromigOS installed. [CONTRIBUTING.md](CONTRIBUTING.md) says how to add an entry for a new
+preview.
+
+The media workflow, `.github/workflows/media.yml`, checks them on every pull request and
+every push to main. It runs the tool's tests, then `python3 tools/media/media.py check`.
+That fails when a picture under `previews/` or `.github/assets/` has no entry in
+`media.toml`, when an entry lacks a required field, or when a source matches no file. A
+stale picture does not fail it: the run's summary lists it, so it can be drawn again.
+
 ## What's in this repository
 
 | Path | What it is |
@@ -121,10 +149,14 @@ are listed with `bundled = true` so search shows them, and there is nothing to i
 | `index.toml` | The catalog |
 | `examples/` | Working extensions: one for each of five kinds, made with `bromigos ext new`, and a second widget, Moon Phase |
 | `previews/` | The pictures that search and the theme switcher show |
+| `media.toml` | Every picture here and what it is drawn from. See [How the previews are kept](#how-the-previews-are-kept) |
+| `media.lock.json` | The drawn files, and the sources each was drawn from |
+| `tools/media/` | The tool that checks and draws the pictures, and its tests |
 | `schema/` | JSON Schemas for `bromigos-ext.toml` and `index.toml` |
 | `tools/check.py` | The catalog check |
 | `tools/test_check.py` | Tests for the catalog check |
 | `.github/workflows/check.yml` | The CI job that runs the check |
+| `.github/workflows/media.yml` | The CI job that checks the pictures' list |
 | `.github/assets/` | The logo at the top of this README |
 | `.github/ISSUE_TEMPLATE/` | The forms for a bug report or a listing request |
 | `.github/pull_request_template.md` | The checklist a pull request starts with |
