@@ -8,8 +8,8 @@ on PATH. Each accepts only the arguments the real command takes and fails on any
 fails when a display or session variable reaches it:
 
   bromigos theme previews (NAME | --dir DIR) --out FILE
-      bromigOS desktop/bin/bromigos-theme-previews:3 (its args line), :80 (--dir, --out), :104-106
-      (unknown flags refused), :123-126 (a --dir without colors.toml refused) and :152 (a theme
+      bromigOS desktop/bin/bromigos-theme-previews:3 (its args line), :80 (--dir, --out), :106-108
+      (unknown flags refused), :127-128 (a --dir without colors.toml refused) and :153 (a theme
       that failed exits 1), at bromigos-org/bromigOS c35fb1d, read 2026-12-25.
   bromigos-widgets render FILE.py OUT.png
       bromigOS widgets/bromigos-widgets:28 (usage) and :90-97 (render), widgets/plugins.py:274-287
