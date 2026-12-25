@@ -133,7 +133,10 @@ whether it is out of date.
 lists each picture as fresh, stale (a source changed after it was drawn), unverified (the
 picture changed without being drawn again), missing or unlocked.
 `python3 tools/media/media.py run --only ID` draws one again and updates the lock. It needs
-bromigOS installed. [CONTRIBUTING.md](CONTRIBUTING.md) says how to add an entry for a new
+bromigOS installed, and no display server: each job drops the caller's `DISPLAY`,
+`WAYLAND_DISPLAY` and session bus before it starts, so the renderers draw offscreen, on a
+headless machine as on a desktop, and never on the desktop itself. The theme previews still
+need EGL for the live layer's frame. [CONTRIBUTING.md](CONTRIBUTING.md) says how to add an entry for a new
 preview.
 
 The media workflow, `.github/workflows/media.yml`, checks them on every pull request and

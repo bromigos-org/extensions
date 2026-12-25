@@ -2,6 +2,10 @@
 # what makes it stale. tools/media/media.py reads this file (the same tool as bromigOS's: its
 # docs/media.md explains the format). The jobs need bromigOS installed (the `bromigos` CLI and
 # bromigos-widgets); the bundled themes' sources live in the bromigOS repository (`upstream`).
+# They run headless: each job first drops the caller's desktop (DISPLAY, WAYLAND_DISPLAY,
+# WAYLAND_SOCKET, Hyprland's instance, the session bus), so its renderer draws offscreen on a
+# machine with no display server and never on a desktop the caller is logged into
+# (tools/media/test_headless_jobs.py holds them to it).
 format = 1
 repo = "extensions"
 licence = "as the theme or widget (index.toml), a picture of bromigOS wearing it"
@@ -15,14 +19,16 @@ paths = ["previews/**", ".github/assets/**"]
 run = "python3 tools/media/privacy_check.py {files}"
 
 [jobs.theme-previews]
-# The theme switcher's own preview of the desktop wearing each theme (a nested desktop, demo readings).
-run = "for t in ${MEDIA_IDS//,/ }; do if [ -d examples/$t ]; then bromigos theme previews --dir examples/$t --out {out}/$t.jpg; else bromigos theme previews $t --out {out}/$t.jpg; fi; done"
+# The theme switcher's own preview of the desktop wearing each theme (a nested desktop in a
+# headless kwin --virtual, or composed in a headless weston; demo readings).
+run = "unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET HYPRLAND_INSTANCE_SIGNATURE DBUS_SESSION_BUS_ADDRESS; for t in ${MEDIA_IDS//,/ }; do if [ -d examples/$t ]; then bromigos theme previews --dir examples/$t --out {out}/$t.jpg; else bromigos theme previews $t --out {out}/$t.jpg; fi; done"
 heavy = true
-needs = ["bromigOS installed (bromigos theme previews: kwin_wayland, Hyprland, waybar)"]
+needs = ["bromigOS installed (bromigos theme previews: kwin_wayland, Hyprland, waybar, or weston)", "a GPU with EGL (the live layer's offscreen frame)", "no display server"]
 
 [jobs.widget-previews]
-run = "for w in ${MEDIA_IDS//,/ }; do f=$(ls examples/$w/widget.py examples/$w/deck.py 2>/dev/null | head -1); BROMIGOS_WIDGETS_DEMO=1 bromigos-widgets render $f {out}/$w.png; done"
-needs = ["bromigOS installed (bromigos-widgets)"]
+# Drawn by the widget's own code on a cairo image surface: no window, no compositor.
+run = "unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET HYPRLAND_INSTANCE_SIGNATURE DBUS_SESSION_BUS_ADDRESS; for w in ${MEDIA_IDS//,/ }; do f=$(ls examples/$w/widget.py examples/$w/deck.py 2>/dev/null | head -1); BROMIGOS_WIDGETS_DEMO=1 bromigos-widgets render $f {out}/$w.png; done"
+needs = ["bromigOS installed (bromigos-widgets)", "no display server"]
 
 [[assets]]
 id = "theme-wick"
