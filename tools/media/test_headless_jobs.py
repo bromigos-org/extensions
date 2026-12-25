@@ -1,0 +1,111 @@
+"""The catalog's preview jobs (media.toml's theme-previews and widget-previews) run headlessly:
+started from a shell that has a desktop (DISPLAY, WAYLAND_DISPLAY, a session bus, Hyprland),
+the renderers they call see none of it, so they draw offscreen on a machine with no display
+server and never on the caller's desktop.
+
+The renderers are bromigOS's, which this machine does not have, so stand-ins take their place
+on PATH. Each accepts only the arguments the real command takes and fails on any other, and
+fails when a display or session variable reaches it:
+
+  bromigos theme previews (NAME | --dir DIR) --out FILE
+      bromigOS desktop/bin/bromigos-theme-previews:3 (its args line) and :70-80 (--dir, --out),
+      at bromigos-org/bromigOS bf3105a, read 2026-12-25.
+  bromigos-widgets render FILE.py OUT.png
+      bromigOS widgets/bromigos-widgets:28 (usage) and :90-97 (render), widgets/plugins.py:274-287
+      (a target that is neither a panel nor an existing plugin file is refused), same commit.
+"""
+import os
+import stat
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+import media  # noqa: E402
+
+DESKTOP = {
+    "DISPLAY": ":0",
+    "WAYLAND_DISPLAY": "wayland-1",
+    "WAYLAND_SOCKET": "7",
+    "HYPRLAND_INSTANCE_SIGNATURE": "abc_123_456",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+}
+
+GUARD = "for v in " + " ".join(DESKTOP) + """; do
+  if [ -n "${!v+x}" ]; then echo "stand-in: $v reached the renderer" >&2; exit 3; fi
+done
+"""
+
+BROMIGOS = "#!/bin/bash\n" + GUARD + textwrap.dedent('''\
+    [ "$1 $2" = "theme previews" ] || { echo "stand-in: only 'theme previews' is stood in for" >&2; exit 2; }
+    shift 2
+    name= dir= out=
+    while [ $# -gt 0 ]; do
+      case $1 in
+        --dir) [ -d "$2" ] || { echo "no theme folder $2" >&2; exit 2; }; dir=$2; shift 2;;
+        --out) [ -n "$2" ] || exit 2; out=$2; shift 2;;
+        -*) echo "stand-in: unknown flag $1" >&2; exit 2;;
+        *) [ -z "$name" ] || exit 2; name=$1; shift;;
+      esac
+    done
+    [ -n "$out" ] || { echo "stand-in: no --out" >&2; exit 2; }
+    [ -n "$name" ] && [ -n "$dir" ] && { echo "stand-in: NAME and --dir together" >&2; exit 2; }
+    [ -n "$name$dir" ] || { echo "stand-in: no theme named" >&2; exit 2; }
+    printf 'theme %s%s\\n' "$name" "$dir" > "$out"
+''')
+
+WIDGETS = "#!/bin/bash\n" + GUARD + textwrap.dedent('''\
+    [ "$1" = render ] && [ $# -eq 3 ] || { echo "stand-in: render FILE OUT only" >&2; exit 2; }
+    case $2 in *.py) ;; *) echo "stand-in: not a plugin file: $2" >&2; exit 2;; esac
+    [ -f "$2" ] || { echo "no panel or plugin '$2'" >&2; exit 1; }
+    printf 'widget %s\\n' "$2" > "$3"
+''')
+
+
+class HeadlessJobs(unittest.TestCase):
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        bin_ = Path(self.t.name) / "bin"
+        bin_.mkdir()
+        for name, text in (("bromigos", BROMIGOS), ("bromigos-widgets", WIDGETS)):
+            p = bin_ / name
+            p.write_text(text)
+            p.chmod(p.stat().st_mode | stat.S_IXUSR)
+        self.saved = dict(os.environ)
+        os.environ.update(DESKTOP)
+        os.environ["PATH"] = f"{bin_}{os.pathsep}{os.environ.get('PATH', '')}"
+        self.m = media.Manifest(ROOT)
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self.saved)
+        self.t.cleanup()
+
+    def run_job(self, name):
+        assets = [a for a in self.m.assets if a.get("job") == name]
+        self.assertTrue(assets, f"no asset uses {name}")
+        keep = Path(self.t.name) / "out"
+        work, ok = media.run_job(self.m, name, assets, dry=False, keep=str(keep))
+        self.assertTrue(ok, f"{name} failed with a desktop in the caller's environment")
+        for a in assets:
+            self.assertTrue((work / a["pick"]).is_file(), f"{name} drew no {a['pick']}")
+
+    def test_theme_previews_run_without_a_display(self):
+        self.run_job("theme-previews")
+
+    def test_widget_previews_run_without_a_display(self):
+        self.run_job("widget-previews")
+
+    def test_the_stand_ins_refuse_a_display(self):
+        # The guard itself: a job that passes the caller's desktop along fails here.
+        self.m.jobs["leaky"] = {"run": "bromigos-widgets render examples/moon-phase/widget.py {out}/x.png"}
+        _, ok = media.run_job(self.m, "leaky", [{"make": "x"}], dry=False, keep=str(Path(self.t.name) / "leaky"))
+        self.assertFalse(ok)
+
+
+if __name__ == "__main__":
+    unittest.main()
