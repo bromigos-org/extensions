@@ -63,6 +63,7 @@ WIDGETS = "#!/bin/bash\n" + GUARD + textwrap.dedent('''\
     case $2 in *.py) ;; *) echo "stand-in: not a plugin file: $2" >&2; exit 2;; esac
     [ -f "$2" ] || { echo "no panel or plugin '$2'" >&2; exit 1; }
     printf 'widget %s\\n' "$2" > "$3"
+    printf '%s\\n' "${BROMIGOS_WIDGETS_DEMO-unset}" > "${3%.png}.demo"
 ''')
 
 
@@ -100,11 +101,13 @@ class HeadlessJobs(unittest.TestCase):
     def test_widget_previews_run_without_a_display(self):
         self.run_job("widget-previews")
 
-    def test_the_stand_ins_refuse_a_display(self):
-        # The guard itself: a job that passes the caller's desktop along fails here.
-        self.m.jobs["leaky"] = {"run": "bromigos-widgets render examples/moon-phase/widget.py {out}/x.png"}
-        _, ok = media.run_job(self.m, "leaky", [{"make": "x"}], dry=False, keep=str(Path(self.t.name) / "leaky"))
-        self.assertFalse(ok)
+    def test_widget_previews_keep_demo_readings(self):
+        # Dropping the desktop must not drop what the job sets for the picture: the widget job
+        # draws with demo readings (BROMIGOS_WIDGETS_DEMO=1), never the machine's own.
+        self.run_job("widget-previews")
+        for a in (a for a in self.m.assets if a.get("job") == "widget-previews"):
+            seen = (Path(self.t.name) / "out" / "widget-previews" / f"{a['make']}.demo").read_text().strip()
+            self.assertEqual(seen, "1", f"{a['id']} drew without demo readings")
 
 
 if __name__ == "__main__":
