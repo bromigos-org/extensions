@@ -1,0 +1,58 @@
+name: Lab checks
+
+# What a change must pass on our own Git server (Forgejo) before it lands: the catalog and its media list.
+# Forgejo reads this folder and none of .github/workflows; GitHub never reads this one.
+# Nothing here is deployed.
+#
+# candidate/** is the commit that would land, and its run decides. A landing waits for the job
+# by name, and a skipped job doesn't count: never rename it, give it an `if:`, or use `paths:`.
+# No secret and no write.
+on:
+  push:
+    branches: ["agent/**", "builder/**", "candidate/**"]
+
+concurrency:
+  group: lab-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  catalog:
+    name: Catalog and media list
+    runs-on: lab-any
+    container:
+      image: python:3.13-bookworm@sha256:24350ce1cdf71fde4eb3d42047cb2e822b461d9ec32308138e0fec7d450c4135
+    timeout-minutes: 10
+    steps:
+      # No action, so nothing of this comes from GitHub. The token is used for this fetch and kept nowhere.
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: |
+          set -eu
+          umask 022
+          git config --global --add safe.directory "$PWD"
+          git init -q .
+          auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "$REF" "+refs/heads/$MAIN:refs/remotes/origin/$MAIN"
+          git checkout -q --detach "$SHA" || { echo "::error::$SHA is not on $REF any more: this run tested nothing"; exit 1; }
+          git log -1 --format="%H $REF %s"
+          echo "BASE=$(git merge-base "origin/$MAIN" HEAD)" >> "$GITHUB_ENV"
+      - name: Check the catalog, and test the check itself
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet 'jsonschema==4.23.0'
+          "$RUNNER_TEMP/venv/bin/python" tools/check.py
+          "$RUNNER_TEMP/venv/bin/python" tools/test_check.py
+      - name: Media list is whole
+        run: |
+          python3 -m unittest discover -s tools/media -p 'test_*.py'
+          python3 tools/media/media.py check
+          python3 tools/media/media.py status
+      - name: What it used
+        if: always()
+        run: grep -s . /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events || true
