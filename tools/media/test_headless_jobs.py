@@ -8,11 +8,13 @@ on PATH. Each accepts only the arguments the real command takes and fails on any
 fails when a display or session variable reaches it:
 
   bromigos theme previews (NAME | --dir DIR) --out FILE
-      bromigOS desktop/bin/bromigos-theme-previews:3 (its args line) and :70-80 (--dir, --out),
-      at bromigos-org/bromigOS bf3105a, read 2026-12-25.
+      bromigOS desktop/bin/bromigos-theme-previews:3 (its args line), :80 (--dir, --out), :104-106
+      (unknown flags refused), :123-126 (a --dir without colors.toml refused) and :152 (a theme
+      that failed exits 1), at bromigos-org/bromigOS c35fb1d, read 2026-12-25.
   bromigos-widgets render FILE.py OUT.png
       bromigOS widgets/bromigos-widgets:28 (usage) and :90-97 (render), widgets/plugins.py:274-287
-      (a target that is neither a panel nor an existing plugin file is refused), same commit.
+      (a target that is neither a panel nor an existing plugin file is refused), at bf3105a and
+      unchanged at c35fb1d.
 """
 import os
 import stat
@@ -40,13 +42,18 @@ GUARD = "for v in " + " ".join(DESKTOP) + """; do
 done
 """
 
-BROMIGOS = "#!/bin/bash\n" + GUARD + textwrap.dedent('''\
+# The themes bromigOS bundles (its themes/ folder at c35fb1d, read 2026-12-25): a NAME outside
+# them is not a theme the real command can draw, and it fails that theme (exit 1).
+BUNDLED = ("catppuccin-mocha cinder deepvein dracula everforest gruvbox highwind kanagawa lowtown "
+           "mire nord rime rose-pine sunder tidewell tokyo-night wick wick-mire wick-tidewell")
+
+BROMIGOS = "#!/bin/bash\n" + f"BUNDLED='{BUNDLED}'\n" + GUARD + textwrap.dedent('''\
     [ "$1 $2" = "theme previews" ] || { echo "stand-in: only 'theme previews' is stood in for" >&2; exit 2; }
     shift 2
     name= dir= out=
     while [ $# -gt 0 ]; do
       case $1 in
-        --dir) [ -d "$2" ] || { echo "no theme folder $2" >&2; exit 2; }; dir=$2; shift 2;;
+        --dir) [ -f "$2/colors.toml" ] || { echo "$2 has no colors.toml (not a theme directory)" >&2; exit 1; }; dir=$2; shift 2;;
         --out) [ -n "$2" ] || exit 2; out=$2; shift 2;;
         -*) echo "stand-in: unknown flag $1" >&2; exit 2;;
         *) [ -z "$name" ] || exit 2; name=$1; shift;;
@@ -55,6 +62,9 @@ BROMIGOS = "#!/bin/bash\n" + GUARD + textwrap.dedent('''\
     [ -n "$out" ] || { echo "stand-in: no --out" >&2; exit 2; }
     [ -n "$name" ] && [ -n "$dir" ] && { echo "stand-in: NAME and --dir together" >&2; exit 2; }
     [ -n "$name$dir" ] || { echo "stand-in: no theme named" >&2; exit 2; }
+    if [ -n "$name" ]; then
+      case " $BUNDLED " in *" $name "*) ;; *) echo "  $name FAILED: no such theme" >&2; exit 1;; esac
+    fi
     printf 'theme %s%s\\n' "$name" "$dir" > "$out"
 ''')
 
