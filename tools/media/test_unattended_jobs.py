@@ -358,9 +358,11 @@ class StandIns(Env):
         env, cases = self.stand_in_cases()
         for argv in cases:
             with self.subTest(stand_in=argv[0].name):
-                p = subprocess.run([str(a) for a in argv], cwd=ROOT, capture_output=True, text=True, timeout=60,
-                                   env={k: v for k, v in {**os.environ, **env}.items() if k not in DESKTOP},
-                                   preexec_fn=lambda: os.close(0))
+                # a small launcher closes its fd 0 and execs the stand-in, which so starts with none
+                close0 = "import os, sys\nos.close(0)\nos.execv(sys.argv[1], sys.argv[1:])"
+                p = subprocess.run([sys.executable, "-c", close0, *[str(a) for a in argv]], cwd=ROOT,
+                                   capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+                                   env={k: v for k, v in {**os.environ, **env}.items() if k not in DESKTOP})
                 self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_stdin_probe_fails_on_any_other_error(self):
