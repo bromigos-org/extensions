@@ -29,8 +29,10 @@ A stub has nothing but the names, so a file that needs anything else from them f
 
 Each stand-in also takes whatever is already waiting on its stdin (a renderer or a compositor
 it starts may read a terminal): a job that hands its own stdin to a renderer loses those
-bytes, and the tests see it. A test records nothing else: beside each picture, NAME.demo holds
-the demo switch the renderer saw (BROMIGOS_WIDGETS_DEMO for a widget, OFF_DEMO for a deck).
+bytes, and the tests see it. Beside each picture a stand-in records two things for the tests:
+NAME.parents, the processes it was started under (pid and program, read from /proc, nearest
+first), so a test sees whether a shell stood between it and the renderer; and NAME.demo, the
+demo switch the renderer saw (BROMIGOS_WIDGETS_DEMO for a widget, OFF_DEMO for a deck).
 """
 import base64
 import stat
@@ -99,6 +101,23 @@ def png(path, w, h):
                 + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
+def parents(out):
+    """Write OUT's stem + .parents: one line per ancestor process, "pid program", nearest first."""
+    lines, pid = [], os.getppid()
+    while pid > 1:
+        try:
+            with open(f"/proc/{{pid}}/cmdline", "rb") as f:
+                argv0 = f.read().split(b"\\0")[0].decode(errors="replace")
+            with open(f"/proc/{{pid}}/stat") as f:
+                ppid = int(f.read().rsplit(")", 1)[1].split()[1])
+        except OSError:
+            break
+        lines.append(f"{{pid}} {{os.path.basename(argv0)}}")
+        pid = ppid
+    with open(os.path.splitext(out)[0] + ".parents", "w") as f:
+        f.write("\\n".join(lines) + "\\n")
+
+
 def stub(name, **names):
     m = types.ModuleType(name)
     m.__dict__.update(names)
@@ -141,6 +160,7 @@ if name is not None and name not in BUNDLED:
     print(f"  {{name}} FAILED: no such theme", file=sys.stderr); sys.exit(1)
 with open(out, "wb") as f:
     f.write(JPEG)
+parents(out)
 '''
 
 WIDGETS = COMMON + '''
@@ -174,6 +194,7 @@ import plugins as PL                        # the real widgets/plugins.py
 cls, layout = PL.load(os.path.realpath(target))
 w, h = size or (layout.get("width") or getattr(cls, "width", 0), layout.get("height") or getattr(cls, "height", 0))
 png(out, w, h)
+parents(out)
 with open(out[:-4] + ".demo" if out.endswith(".png") else out + ".demo", "w") as f:
     f.write(os.environ.get("BROMIGOS_WIDGETS_DEMO", "unset") + "\\n")
 '''
@@ -206,6 +227,7 @@ cls = deck_class(kind.split(":", 1)[1])
 if not callable(cls):                       # overlays.offscreen calls it: cls(cfg, data, w, h)
     sys.exit(f"stand-in: {kind}'s DECK is not a class")
 png(out, W, H)
+parents(out)
 with open(out[:-4] + ".demo", "w") as f:
     f.write(os.environ.get("OFF_DEMO", "unset") + "\\n")
 '''

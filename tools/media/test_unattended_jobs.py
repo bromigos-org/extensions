@@ -26,7 +26,7 @@ from standins import DESKTOP  # noqa: E402
 
 JOBS = ("theme-previews", "widget-previews")
 PROBE = b"bytes on the job's stdin: a job that reads them takes them out of the pipe\n"
-SHELLS = {"bash", "sh", "dash", "zsh", "env"}
+SHELLS = {"bash", "sh", "dash", "zsh", "ksh", "fish"}
 
 
 def picture(path):
@@ -85,6 +85,18 @@ class Env(unittest.TestCase):
                 self.assertEqual((w, h), picture(committed)[1:], f"{a['pick']} drawn at another size")
 
 
+    def assert_no_shell_between(self, name, work):
+        for a in self.assets(name):
+            rec = work / (Path(a["pick"]).stem + ".parents")
+            self.assertTrue(rec.is_file(), f"{name}: no renderer drew {a['pick']}")
+            chain = [line.split(" ", 1) for line in rec.read_text().splitlines() if line]
+            pids = [int(p) for p, _ in chain]
+            self.assertIn(os.getpid(), pids, f"{name}: {a['pick']}'s renderer was not started from this test")
+            between = [prog for p, prog in chain[:pids.index(os.getpid())]]
+            self.assertFalse(SHELLS & set(between),
+                             f"{name}: a shell ran between media and the renderer of {a['pick']}: {between}")
+
+
 class DirectLaunch(Env):
     """The job's own argv, started here with a pipe holding bytes as its stdin."""
 
@@ -111,15 +123,13 @@ class DirectLaunch(Env):
         self.assertEqual(left, PROBE, f"{name} read its stdin")
         return work, argv
 
-    def test_runs_are_argument_lists(self):
+    def test_no_shell_between_the_test_and_any_renderer(self):
+        # each renderer records the processes it ran under; a `bash -c` (or a job script with
+        # shell=True) would show up between this test and the renderer
         for name in JOBS:
-            run = self.m.jobs[name]["run"]
-            self.assertIsInstance(run, list, f"{name}'s run is a command line for a shell")
-            self.assertTrue(self.m.jobs[name].get("headless"), f"{name} is not marked headless")
-            argv, env, _ = media.job_command(self.m, name, self.assets(name), self.tmp)
-            self.assertNotIn("-c", argv, f"{name} starts through a shell: {argv}")
-            self.assertFalse(SHELLS & {Path(a).name for a in argv}, f"{name} starts through a shell: {argv}")
-            self.assertFalse(set(DESKTOP) & set(env), f"{name} would get the caller's desktop")
+            with self.subTest(job=name):
+                work, _ = self.launch(name)
+                self.assert_no_shell_between(name, work)
 
     def test_jobs_finish_without_reading_stdin_one_picture_each(self):
         for name in JOBS:
@@ -180,6 +190,7 @@ class MediaRun(Env):
                 self.assertTrue(ok, f"{name} failed")
                 self.assertEqual(left, PROBE, f"{name} read media's stdin")
                 self.assert_one_picture_each(name, work)
+                self.assert_no_shell_between(name, work)
 
     def test_a_headless_job_gets_no_stdin(self):
         # a job that does read its stdin: media hands a headless one /dev/null, never the caller's
