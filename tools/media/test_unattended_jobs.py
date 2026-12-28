@@ -146,13 +146,14 @@ class MediaRun(Env):
     """media.run_job itself, with this process's stdin a pipe holding bytes."""
 
     def with_stdin(self, fn):
+        try:
+            saved = os.dup(0)
+        except OSError:                    # started with stdin closed (some CI runners):
+            saved = None                   # hold fd 0 so the pipe below doesn't land on it
+            os.open(os.devnull, os.O_RDONLY)
         r, w = os.pipe()
         os.write(w, PROBE)
         os.close(w)
-        try:
-            saved = os.dup(0)
-        except OSError:                    # started with stdin closed (some CI runners)
-            saved = None
         os.dup2(r, 0)
         os.close(r)
         try:
