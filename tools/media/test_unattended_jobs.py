@@ -149,7 +149,10 @@ class MediaRun(Env):
         r, w = os.pipe()
         os.write(w, PROBE)
         os.close(w)
-        saved = os.dup(0)
+        try:
+            saved = os.dup(0)
+        except OSError:                    # started with stdin closed (some CI runners)
+            saved = None
         os.dup2(r, 0)
         os.close(r)
         try:
@@ -160,8 +163,11 @@ class MediaRun(Env):
             except BlockingIOError:
                 left = b""
         finally:
-            os.dup2(saved, 0)
-            os.close(saved)
+            if saved is None:
+                os.close(0)
+            else:
+                os.dup2(saved, 0)
+                os.close(saved)
         return out, left
 
     def test_both_jobs_through_media(self):
