@@ -9,12 +9,14 @@ terminal or takes what the caller's stdin holds. media.toml marks both jobs `hea
 the scripts themselves the same way. Standard library only.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+ID = re.compile(r"[a-z0-9][a-z0-9._-]*")          # media.py problems(): an asset id
 DISPLAY_VARS = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "HYPRLAND_INSTANCE_SIGNATURE",
                 "DBUS_SESSION_BUS_ADDRESS")
 # A job script started some other way than `media run` (by hand, from a desktop terminal) drops
@@ -38,6 +40,11 @@ def args(argv, name):
     ids = [i for i in ids.split(",") if i]
     if not ids:
         raise SystemExit(f"{name}: no ids to draw")
+    # each id names a file or folder (examples/ID, OUT/ID.png): one plain path component, as
+    # media.py's own id rule, never a path that leads elsewhere ("/x", "../x", "a/b")
+    bad = [i for i in ids if not ID.fullmatch(i)]
+    if bad:
+        raise SystemExit(f"{name}: not an id (lower case letters, digits, '.', '_', '-'): {', '.join(bad)}")
     # absolute before anything runs: the renderers run from the repository root, not from here
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)

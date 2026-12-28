@@ -76,17 +76,21 @@ JPEG = base64.b64decode(
     "5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDjqKKKDA//2Q==")
 
 COMMON = f'''\
-import os, select, struct, sys, types, zlib
+import errno, os, select, struct, sys, types, zlib
 DESKTOP = {sorted(DESKTOP)!r}
 REAL = {str(REAL)!r}
 for v in DESKTOP:
     if v in os.environ:
         sys.exit(f"stand-in: {{v}} reached the renderer")
-try:                                       # take whatever already waits on stdin
-    while select.select([0], [], [], 0)[0] and os.read(0, 65536):
-        pass
-except OSError:
-    pass
+try:                                       # no fd 0 at all: the one stdin there is nothing to take from
+    os.fstat(0)
+    STDIN = True
+except OSError as e:
+    if e.errno != errno.EBADF:
+        raise
+    STDIN = False
+while STDIN and select.select([0], [], [], 0)[0] and os.read(0, 65536):   # take what waits on it;
+    pass                                   # any error reading it fails the stand-in
 
 
 def png(path, w, h):
@@ -184,7 +188,10 @@ if not target.endswith(".py"):
 
 
 class Panel:                               # bromigOS widgets/panels.py:41 (the name the loader checks)
-    pass
+    width, height = 470, 200               # panels.py:44-45
+
+    def __init__(self, cfg=None):          # panels.py:145-146
+        self.cfg = cfg or {}
 
 
 stub("panels", Panel=Panel)
@@ -192,7 +199,14 @@ stub("draw")
 sys.path.insert(0, os.path.join(REAL, "widgets"))
 import plugins as PL                        # the real widgets/plugins.py
 cls, layout = PL.load(os.path.realpath(target))
-w, h = size or (layout.get("width") or getattr(cls, "width", 0), layout.get("height") or getattr(cls, "height", 0))
+# as render() (plugins.py:283-297; make() at :264-272): the panel is made by the real make(),
+# so a constructor that cannot take the spec (or wake=) fails here as it does there; then W, H
+# from --size, the spec, else the panel's own width and height
+cfg = dict(layout)
+panel = PL.make(cls, cfg, lambda p: None)
+w, h = size or (None, None)
+w = int(w or cfg.get("width") or panel.width)
+h = int(h or cfg.get("height") or panel.height)
 png(out, w, h)
 parents(out)
 with open(out[:-4] + ".demo" if out.endswith(".png") else out + ".demo", "w") as f:
@@ -216,16 +230,21 @@ sys.path.insert(0, os.path.join(REAL, "live"))      # as offscreen.py puts live/
 import live                                         # the real live/live/__init__.py
 
 
-class Deck3D:                               # live/live/deckkit.py:75
-    pass
+class Deck3D:                               # live/live/deckkit.py:75, built on overlays.Base
+    def __init__(self, cfg, data, w, h, app=None, **kw):   # live/live/overlays.py:49 (Base)
+        self.cfg, self.data, self.W, self.H, self.app = cfg, data, w, h, app
+
+    def poll_every(self, fn, every, name):  # live/live/deckkit.py:110 (starts a thread there)
+        pass
 
 
 live.deckkit = stub("live.deckkit", TAU=6.283185307179586, Deck3D=Deck3D, frame_panel=lambda *a, **k: None)
 live.glkit = stub("live.glkit", col=lambda name, a=1.0: (1.0, 1.0, 1.0, a))
 from live.plugins import deck_class                 # the real live/live/plugins.py
 cls = deck_class(kind.split(":", 1)[1])
-if not callable(cls):                       # overlays.offscreen calls it: cls(cfg, data, w, h)
-    sys.exit(f"stand-in: {kind}'s DECK is not a class")
+# overlays.offscreen (overlays.py:1065) makes the deck: cls(cfg, data, w, h); one that cannot be
+# made so fails here as it does there
+deck = cls({}, None, W, H)
 png(out, W, H)
 parents(out)
 with open(out[:-4] + ".demo", "w") as f:

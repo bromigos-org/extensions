@@ -304,5 +304,132 @@ class StandIns(Env):
         self.assertEqual(picture(self.tmp / "t.jpg")[0], "jpeg")
 
 
+    def test_offscreen_refuses_a_deck_it_cannot_make(self):
+        # overlays.offscreen makes the deck as cls(cfg, data, w, h) (bromigOS live/live/overlays.py:1065)
+        for label, text in (("takes no arguments", "class D:\n    def __init__(self):\n        pass\nDECK = D\n"),
+                            ("needs a fifth", "class D:\n    def __init__(self, cfg, data, w, h, more):\n"
+                                              "        pass\nDECK = D\n"),
+                            ("not callable", "DECK = 3\n")):
+            with self.subTest(deck=label):
+                env = self.deck_folder("odd", text)
+                out = self.tmp / "odd.png"
+                p = self.run_(self.made["offscreen.py"], "plugin:odd", out, "2", env=env)
+                self.assertNotEqual(p.returncode, 0, f"the deck renderer drew a DECK that {label}")
+                self.assertIn("TypeError", p.stderr)
+                self.assertFalse(out.exists())
+
+    def test_offscreen_makes_a_deck_built_on_deck3d(self):
+        env = self.deck_folder("plain", "from live.deckkit import Deck3D\nclass P(Deck3D):\n    pass\nDECK = P\n")
+        p = self.run_(self.made["offscreen.py"], "plugin:plain", self.tmp / "p.png", "2", env=env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_widgets_refuse_a_panel_they_cannot_make(self):
+        # render() makes the panel with the real make(): cls(spec), or cls(spec, wake=...) when the
+        # constructor takes wake (bromigOS widgets/plugins.py:264-272, :295)
+        head = "from panels import Panel\nclass P(Panel):\n    width, height = 300, 100\n"
+        for label, init in (("takes no spec", "    def __init__(self):\n        pass\n"),
+                            ("needs more", "    def __init__(self, cfg, other):\n        pass\n")):
+            with self.subTest(panel=label):
+                f = self.tmp / "odd_panel.py"
+                f.write_text(head + init + "PANEL = P\n")
+                out = self.tmp / "odd.png"
+                p = self.run_(self.made["bromigos-widgets"], "render", f, out)
+                self.assertNotEqual(p.returncode, 0, f"bromigos-widgets drew a panel that {label}")
+                self.assertIn("TypeError", p.stderr)
+                self.assertFalse(out.exists())
+
+    def test_widgets_make_a_panel_that_takes_wake(self):
+        f = self.tmp / "wake_panel.py"
+        f.write_text("from panels import Panel\nclass P(Panel):\n    width, height = 300, 100\n"
+                     "    def __init__(self, cfg=None, wake=None):\n        super().__init__(cfg)\n"
+                     "        assert wake is not None\nPANEL = P\n")
+        p = self.run_(self.made["bromigos-widgets"], "render", f, self.tmp / "w.png")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(picture(self.tmp / "w.png"), ("png", 300, 100))
+
+    def stand_in_cases(self):
+        env = self.deck_folder("hello-deck", (ROOT / "examples/hello-deck/deck.py").read_text())
+        return env, [(self.made["bromigos"], "theme", "previews", "wick", "--out", self.tmp / "w.jpg"),
+                     (self.made["bromigos-widgets"], "render", "examples/load-panel/widget.py", self.tmp / "l.png"),
+                     (self.made["offscreen.py"], "plugin:hello-deck", self.tmp / "d.png", "2")]
+
+    def test_stdin_probe_takes_a_closed_stdin(self):
+        # no fd 0 at all (EBADF) is the one stdin the probe expects to fail on, and lets pass
+        env, cases = self.stand_in_cases()
+        for argv in cases:
+            with self.subTest(stand_in=argv[0].name):
+                p = subprocess.run([str(a) for a in argv], cwd=ROOT, capture_output=True, text=True, timeout=60,
+                                   env={k: v for k, v in {**os.environ, **env}.items() if k not in DESKTOP},
+                                   preexec_fn=lambda: os.close(0))
+                self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_stdin_probe_fails_on_any_other_error(self):
+        # a stdin that is open and select() calls readable but read() refuses (a file opened
+        # write-only: EBADF from read) is not an unread pipe: the stand-in must fail, not draw
+        env, cases = self.stand_in_cases()
+        for argv in cases:
+            with self.subTest(stand_in=argv[0].name):
+                fd = os.open(self.tmp / "write-only", os.O_WRONLY | os.O_CREAT)
+                try:
+                    p = subprocess.run([str(a) for a in argv], cwd=ROOT, capture_output=True, text=True,
+                                       timeout=60, stdin=fd,
+                                       env={k: v for k, v in {**os.environ, **env}.items() if k not in DESKTOP})
+                finally:
+                    os.close(fd)
+                self.assertNotEqual(p.returncode, 0, f"{argv[0].name} drew with an unreadable stdin")
+                self.assertIn("Bad file descriptor", p.stderr)
+                self.assertFalse(argv[-1].exists() if argv[-1] != "2" else argv[-2].exists())
+
+
+class JobIds(Env):
+    """A job script takes only plain ids: one that is a path never reaches a file name."""
+
+    BAD = ("/tmp/evil", "../evil", "a/b", "..", "Wick", "x y", "-x")
+
+    def run_job_script(self, name, ids, via_env=False):
+        out = self.tmp / "out"
+        argv = [sys.executable, str(HERE / "jobs" / f"{name}.py")]
+        env = {k: v for k, v in os.environ.items() if k not in DESKTOP}
+        if via_env:
+            env.update(MEDIA_OUT=str(out), MEDIA_IDS=ids)
+        else:
+            argv += [str(out), ids]
+        return subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=60,
+                              stdin=subprocess.DEVNULL, env=env), out
+
+    def test_an_absolute_id_writes_nothing_outside(self):
+        # the cited case: widget-previews copied examples/ID/deck.py to <plugins>/decks/ID.py, so an
+        # absolute ID named a file anywhere; theme-previews built OUT/ID.jpg the same way
+        target = self.tmp / "elsewhere" / "evil"
+        target.parent.mkdir()
+        for name in JOBS:
+            for via_env in (False, True):
+                with self.subTest(job=name, via_env=via_env):
+                    p, out = self.run_job_script(name, f"load-panel,{target}", via_env)
+                    self.assertNotEqual(p.returncode, 0, f"{name} took {target} as an id")
+                    self.assertIn("not an id", p.stderr)
+                    self.assertEqual(list(target.parent.iterdir()), [], f"{name} wrote outside its folders")
+                    self.assertFalse(out.exists() and any(out.iterdir()), f"{name} drew before refusing")
+
+    def test_every_path_shaped_id_is_refused(self):
+        for name in JOBS:
+            for bad in self.BAD:
+                with self.subTest(job=name, id=bad):
+                    p, _ = self.run_job_script(name, bad)
+                    self.assertNotEqual(p.returncode, 0)
+                    self.assertIn("not an id", p.stderr)
+
+    def test_the_catalog_ids_are_taken(self):
+        for name in JOBS:
+            for a in self.assets(name):
+                self.assertTrue(standins_id_ok(a["make"]), f"{a['make']} would be refused")
+
+
+def standins_id_ok(ident):
+    sys.path.insert(0, str(HERE / "jobs"))
+    import headless  # noqa: PLC0415
+    return bool(headless.ID.fullmatch(ident))
+
+
 if __name__ == "__main__":
     unittest.main()
