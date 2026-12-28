@@ -26,8 +26,12 @@ with `*` (within a folder), `**` (any depth) and `?`; a path ending in "/" means
 under it.
 
 Jobs run with a fresh output folder (`{out}`), the asset ids due (`{ids}`, comma separated)
-and the repository root as the working folder. A job marked `heavy` takes the lock named by
-MEDIA_HEAVY_LOCK when it is set (flock), and every job runs under `nice -n 19 ionice -c3`.
+and the repository root as the working folder. A job's `run` is a command line (run with
+`bash -c`) or a list of arguments, started as it is with no shell between. A job marked
+`headless = true` starts without the caller's desktop (HEADLESS_DROP: the display, Hyprland's
+instance, the session bus) and with stdin closed, so it runs unattended. A job marked `heavy`
+takes the lock named by MEDIA_HEAVY_LOCK when it is set (flock), and every job runs under
+`nice -n 19 ionice -c3`.
 Nothing here opens a window: the jobs are the repository's own headless renderers and tests.
 
 Standard library only, except Pillow for `post` steps.
@@ -189,6 +193,10 @@ def problems(m: Manifest, tree: Tree):
                 out.append((i, f"{o} is also {seen_out[o]}'s"))
             seen_out[o] = i
         job = a.get("job")
+        run = m.jobs.get(job, {}).get("run") if job else None
+        if job in m.jobs and not (isinstance(run, str) and run.strip() or
+                                  isinstance(run, list) and run and all(isinstance(x, str) and x for x in run)):
+            out.append((i, f"job {job}'s run is a command line or a list of arguments (run with no shell)"))
         if job and job not in m.jobs:
             out.append((i, f"no job {job}"))
         if how in NEEDS_JOB and not job:
@@ -421,22 +429,48 @@ def place(src: Path, dst: Path, steps):
     return "changed"
 
 
-def run_job(m: Manifest, name, assets, dry, keep):
+# What a headless job never gets from the caller: its display, Hyprland's instance and its
+# session bus (a renderer that found them could draw on, or talk to, the caller's desktop).
+HEADLESS_DROP = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "HYPRLAND_INSTANCE_SIGNATURE",
+                 "DBUS_SESSION_BUS_ADDRESS")
+
+
+def job_command(m: Manifest, name, assets, work):
+    """-> (argv, env, shown): how media starts job `name` for these assets, writing to work.
+    A list `run` is the argv itself (no shell; its placeholders need no quoting); a string is
+    run by `bash -c`. A headless job's env lacks HEADLESS_DROP."""
     job = m.jobs[name]
-    work = Path(keep) / name if keep else Path(tempfile.mkdtemp(prefix=f"media-{name}."))
-    work.mkdir(parents=True, exist_ok=True)
     ids = ",".join(dict.fromkeys(a["make"] for a in assets))
-    cmd = (job["run"].replace("{out}", shlex.quote(str(work))).replace("{ids}", shlex.quote(ids))
-           .replace("{root}", shlex.quote(str(m.root))))
+    run = job["run"]
+    if isinstance(run, list):
+        argv = [x.replace("{out}", str(work)).replace("{ids}", ids).replace("{root}", str(m.root)) for x in run]
+        shown = shlex.join(argv)
+    else:
+        shown = (run.replace("{out}", shlex.quote(str(work))).replace("{ids}", shlex.quote(ids))
+                 .replace("{root}", shlex.quote(str(m.root))))
+        argv = ["bash", "-c", shown]
     env = {**os.environ, **{k: str(v) for k, v in job.get("env", {}).items()}, "MEDIA_OUT": str(work), "MEDIA_IDS": ids}
+    if job.get("headless"):
+        for k in HEADLESS_DROP:
+            env.pop(k, None)
     prefix = ["nice", "-n", "19", "ionice", "-c3"]
     lock = os.environ.get("MEDIA_HEAVY_LOCK")
     if job.get("heavy") and lock:
         prefix = ["flock", "-o", lock, *prefix]   # -o: the lock is not handed to the job's children
-    print(f"media: {name}: {cmd}" + (f"  (heavy, lock {lock})" if job.get("heavy") and lock else ""), flush=True)
+    return [*prefix, *argv], env, shown
+
+
+def run_job(m: Manifest, name, assets, dry, keep):
+    job = m.jobs[name]
+    work = Path(keep) / name if keep else Path(tempfile.mkdtemp(prefix=f"media-{name}."))
+    work.mkdir(parents=True, exist_ok=True)
+    argv, env, shown = job_command(m, name, assets, work)
+    lock = os.environ.get("MEDIA_HEAVY_LOCK")
+    print(f"media: {name}: {shown}" + (f"  (heavy, lock {lock})" if job.get("heavy") and lock else ""), flush=True)
     if dry:
         return work, True
-    r = subprocess.run([*prefix, "bash", "-c", cmd], cwd=m.root, env=env)
+    # a headless job gets no terminal: stdin is /dev/null, never the caller's
+    r = subprocess.run(argv, cwd=m.root, env=env, stdin=subprocess.DEVNULL if job.get("headless") else None)
     if r.returncode:
         print(f"media: {name} failed ({r.returncode}); its assets keep what they had", file=sys.stderr)
         return work, False

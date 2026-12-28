@@ -122,7 +122,8 @@ whether it is out of date.
 
 - `media.toml` lists every picture and what it is drawn from. Each entry gives the file it
   writes, what it shows and where, its licence, and how it is made: for a preview, the job
-  that draws it headless (`bromigos theme previews` or `bromigos-widgets render`). It also
+  that draws it headless (`bromigos theme previews`, `bromigos-widgets render`, or for a deck
+  the live layer's offscreen renderer). It also
   names its sources, the files here whose change makes it stale (`sources`), and the
   bromigOS paths it is drawn from (`upstream`).
 - `media.lock.json` records the drawn files. For each picture it keeps the git id of each
@@ -133,9 +134,11 @@ whether it is out of date.
 lists each picture as fresh, stale (a source changed after it was drawn), unverified (the
 picture changed without being drawn again), missing or unlocked.
 `python3 tools/media/media.py run --only ID` draws one again and updates the lock. It needs
-bromigOS installed, and no display server: each job drops the caller's `DISPLAY`,
-`WAYLAND_DISPLAY` and session bus before it starts, so the renderers draw offscreen, on a
-headless machine as on a desktop, and never on the desktop itself. The theme previews still
+bromigOS installed, and no display server. Each preview job is a list of arguments
+(`tools/media/jobs/`) that media starts with no shell, without the caller's `DISPLAY`,
+`WAYLAND_DISPLAY`, Hyprland instance and session bus, and with stdin closed, so it runs
+unattended: the renderers draw offscreen, on a headless machine as on a desktop, never on the
+desktop itself, and nothing waits on a terminal. The theme previews and the hello deck still
 need EGL for the live layer's frame. [CONTRIBUTING.md](CONTRIBUTING.md) says how to add an entry for a new
 preview.
 
