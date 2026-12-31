@@ -161,6 +161,7 @@ stale picture does not fail it: the run's summary lists it, so it can be drawn a
 | `schema/` | JSON Schemas for `bromigos-ext.toml` and `index.toml` |
 | `tools/check.py` | The catalog check |
 | `tools/test_check.py` | Tests for the catalog check |
+| `.forgejo/workflows/lab-checks.yml` | The same check and the pictures' list on our own Git server, where a change lands on `main` only once they have passed; GitHub has a copy |
 | `.github/workflows/check.yml` | The CI job that runs the check |
 | `.github/workflows/media.yml` | The CI job that checks the pictures' list |
 | `.github/assets/` | The logo at the top of this README |
